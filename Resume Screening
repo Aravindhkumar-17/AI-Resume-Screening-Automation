@@ -1,0 +1,40 @@
+import os
+import pdfplumber
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+# Step 1: Load Required Skill
+with open("skills.txt", "r") as f:
+    required_skills = f.read().lower()
+# Step 2: Extract Text from PDF
+def extract_text_from_pdf(pdf_path):
+    text = ""
+    with pdfplumber.open(pdf_path) as pdf:
+        for page in pdf.pages:
+            text += page.extract_text() or ""
+    return text.lower()
+# Step 3: Process All Resumes
+resume_folder = "resumes"
+resume_data = []
+for file in os.listdir(resume_folder):
+    if file.endswith(".pdf"):
+        path = os.path.join(resume_folder, file)
+        text = extract_text_from_pdf(path)
+        resume_data.append((file, text))
+# Step 4: TF-IDF Similarity
+documents = [required_skills] + [text for _, text in resume_data]
+vectorizer = TfidfVectorizer(stop_words="english")
+tfidf_matrix = vectorizer.fit_transform(documents)
+similarity_scores = cosine_similarity(tfidf_matrix[0:1], tfidf_matrix[1:]).flatten()
+# Step 5: Rank Candidates
+results = []
+for i, (filename, _) in enumerate(resume_data):
+    score = similarity_scores[i]
+    results.append((filename, round(score * 100, 2)))
+results.sort(key=lambda x: x[1], reverse=True)
+# Step 6: Save to Excel
+df = pd.DataFrame(results, columns=["Resume", "Match Score (%)"])
+os.makedirs("output", exist_ok=True)
+df.to_excel("output/ranked_resumes.xlsx", index=False)
+print("✅ Resume screening completed!")
+print("📁 Check output/ranked_resumes.xlsx")
